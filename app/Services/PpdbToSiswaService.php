@@ -11,6 +11,8 @@ use App\Models\User;
 use App\Models\UserRole;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Hash;
 use RuntimeException;
 
 class PpdbToSiswaService
@@ -59,7 +61,7 @@ class PpdbToSiswaService
                 $user = User::create([
                     'name' => $pendaftar->nama_lengkap,
                     'email' => $email,
-                    'password' => $defaultPassword,
+                    'password' => Hash::make($defaultPassword),
                 ]);
             }
 
@@ -169,8 +171,8 @@ class PpdbToSiswaService
 
     protected function resolveDefaultPassword(PpdbPendaftar $pendaftar): string
     {
-        if ($pendaftar->tanggal_lahir) {
-            return $pendaftar->tanggal_lahir->format('dmY'); // Contoh: 17082010
+        if (filled($pendaftar->tanggal_lahir)) {
+            return Carbon::parse($pendaftar->tanggal_lahir)->format('dmY');
         }
 
         if (filled($pendaftar->kode_akses)) {
