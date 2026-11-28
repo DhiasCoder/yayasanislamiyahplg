@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Siswa;
 
 use App\Models\Siswa;
+use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,9 @@ class SiswaManager extends Component
     public $isEdit = false;
     public $siswaId = null;
     public $detailId = null;
+
+    // Akun User Terhubung
+    public $user_id = '';
 
     // Identitas Utama
     public $nama_lengkap = '';
@@ -118,6 +122,34 @@ class SiswaManager extends Component
             ->where('sekolah_id', $sekolahId);
     }
 
+    public function updatedUserId($value): void
+    {
+        if (blank($value)) {
+            return;
+        }
+
+        $sekolahId = $this->getSekolahId();
+
+        if (! $sekolahId) {
+            return;
+        }
+
+        $user = User::whereHas('userRoles', function ($query) use ($sekolahId) {
+            $query->where('sekolah_id', $sekolahId)
+                ->whereHas('role', fn($r) => $r->whereIn('nama_role', ['siswa', 'murid']));
+        })->find($value);
+
+        if ($user) {
+            if (blank($this->nama_lengkap)) {
+                $this->nama_lengkap = $user->name;
+            }
+
+            if (blank($this->email)) {
+                $this->email = $user->email;
+            }
+        }
+    }
+
     public function updatedSearch(): void
     {
         $this->resetPage();
@@ -150,6 +182,32 @@ class SiswaManager extends Component
     protected function rules(): array
     {
         return [
+            // Akun User
+            'user_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('users', 'id'),
+                Rule::unique('siswas', 'user_id')->ignore($this->siswaId),
+                function ($attribute, $value, $fail) {
+                    if (blank($value)) {
+                        return;
+                    }
+
+                    $sekolahId = $this->getSekolahId();
+
+                    $validUser = User::where('id', $value)
+                        ->whereHas('userRoles', function ($query) use ($sekolahId) {
+                            $query->where('sekolah_id', $sekolahId)
+                                ->whereHas('role', fn($r) => $r->whereIn('nama_role', ['siswa', 'murid']));
+                        })
+                        ->exists();
+
+                    if (! $validUser) {
+                        $fail('Akun user tidak valid atau bukan akun siswa di sekolah ini.');
+                    }
+                },
+            ],
+
             // Identitas Utama
             'nama_lengkap' => ['required', 'string', 'max:255'],
             'nis' => ['nullable', 'string', 'max:255'],
@@ -226,6 +284,8 @@ class SiswaManager extends Component
     protected function messages(): array
     {
         return [
+            'user_id.unique' => 'Akun user ini sudah terhubung dengan data siswa lain.',
+            'user_id.exists' => 'Akun user yang dipilih tidak ditemukan.',
             'nama_lengkap.required' => 'Nama lengkap siswa wajib diisi.',
             'email.email' => 'Format alamat email tidak valid.',
             'tanggal_lahir.before_or_equal' => 'Tanggal lahir tidak boleh melebihi hari ini.',
@@ -263,6 +323,7 @@ class SiswaManager extends Component
         $this->closeDetail();
 
         $this->siswaId = $siswa->id;
+        $this->user_id = $siswa->user_id ?? '';
         $this->nama_lengkap = $siswa->nama_lengkap;
         $this->nis = $siswa->nis ?? '';
         $this->nisn = $siswa->nisn ?? '';
@@ -341,8 +402,8 @@ class SiswaManager extends Component
 
         $validated = $this->validate();
 
-        // Konversi string kosong menjadi null agar aman di MySQL Strict Mode
         $nullableFields = [
+            'user_id',
             'nis',
             'nisn',
             'nik',
@@ -521,6 +582,7 @@ class SiswaManager extends Component
     {
         $this->reset([
             'siswaId',
+            'user_id',
             'nama_lengkap',
             'nis',
             'nisn',
@@ -575,6 +637,8 @@ class SiswaManager extends Component
 
     public function render()
     {
+        $sekolahId = $this->getSekolahId();
+
         $siswas = $this->siswaQuery()
             ->with(['user', 'ppdbPendaftar'])
             ->when(trim($this->search) !== '', function ($query) {
@@ -591,6 +655,21 @@ class SiswaManager extends Component
             ->latest()
             ->paginate(10);
 
+        $availableUsers = $sekolahId
+            ? User::query()
+            ->whereHas('userRoles', function ($query) use ($sekolahId) {
+                $query->where('sekolah_id', $sekolahId)
+                    ->whereHas('role', fn($r) => $r->whereIn('nama_role', ['siswa', 'murid']));
+            })
+            ->whereDoesntHave('siswa', function ($query) {
+                if ($this->siswaId) {
+                    $query->where('id', '!=', $this->siswaId);
+                }
+            })
+            ->orderBy('name')
+            ->get(['id', 'name', 'email'])
+            : collect();
+
         $detailSiswa = $this->detailId
             ? $this->siswaQuery()
             ->with(['user', 'ppdbPendaftar', 'kelas'])
@@ -599,6 +678,7 @@ class SiswaManager extends Component
 
         return view('livewire.admin.siswa.siswa-manager', [
             'siswas' => $siswas,
+            'availableUsers' => $availableUsers,
             'detailSiswa' => $detailSiswa,
         ])->layout('admin.layouts.app')
             ->title('Manajemen Siswa');
