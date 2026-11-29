@@ -112,7 +112,7 @@ class SiswaManager extends Component
     public $selected = [];
     public $selectAll = false;
     public $deleteId = null;
-
+    public $rowUserMapping = [];
     protected function getSekolahId(): ?int
     {
         $user = Auth::user();
@@ -147,6 +147,7 @@ class SiswaManager extends Component
     {
         return [
             'Identitas Utama' => [
+                'user_email' => ['label' => 'Akun User (Email Login)', 'required' => false, 'aliases' => ['akun user', 'email akun', 'user email', 'akun login', 'username']],
                 'nama_lengkap' => ['label' => 'Nama Lengkap', 'required' => true, 'aliases' => ['nama lengkap', 'nama siswa', 'nama peserta didik', 'nama']],
                 'nis' => ['label' => 'NIS', 'required' => false, 'aliases' => ['nis', 'no induk', 'nomor induk siswa']],
                 'nisn' => ['label' => 'NISN', 'required' => false, 'aliases' => ['nisn']],
@@ -269,6 +270,7 @@ class SiswaManager extends Component
             'excelHeaders',
             'excelRows',
             'columnMapping',
+            'rowUserMapping',
         ]);
         $this->headerRow = 1;
         $this->duplicateMode = 'skip';
@@ -387,7 +389,6 @@ class SiswaManager extends Component
                         continue;
                     }
 
-                    // Cocokkan persis dengan nama field atau alias
                     if ($normalizedHeader === $dbField || in_array($normalizedHeader, $meta['aliases'], true)) {
                         $mapping[$dbField] = (string) $header['index'];
                         break;
@@ -397,6 +398,7 @@ class SiswaManager extends Component
         }
 
         $this->columnMapping = $mapping;
+        $this->autoMatchRowUsers();
     }
 
     public function clearMapping(): void
@@ -406,6 +408,8 @@ class SiswaManager extends Component
                 $this->columnMapping[$dbField] = '';
             }
         }
+
+        $this->rowUserMapping = [];
     }
 
     public function importExcel(): void
@@ -435,11 +439,13 @@ class SiswaManager extends Component
         $numericFields = ['anak_ke', 'berat_badan', 'tinggi_badan', 'jumlah_skhun', 'penghasilan_ayah', 'penghasilan_ibu', 'penghasilan_wali', 'tahun_masuk'];
 
         DB::transaction(function () use ($sekolahId, $dateFields, $numericFields, &$imported, &$updated, &$skipped) {
-            foreach ($this->excelRows as $row) {
+            $assignedUserIdsInBatch = [];
+
+            foreach ($this->excelRows as $rowIndex => $row) {
                 $payload = [];
 
                 foreach ($this->columnMapping as $dbField => $colIndex) {
-                    if ($colIndex === '' || $colIndex === null) {
+                    if ($colIndex === '' || $colIndex === null || $dbField === 'user_email') {
                         continue;
                     }
 
@@ -471,7 +477,6 @@ class SiswaManager extends Component
                     }
                 }
 
-                // Nama lengkap wajib ada di setiap baris
                 if (empty($payload['nama_lengkap'])) {
                     $skipped++;
                     continue;
@@ -496,6 +501,26 @@ class SiswaManager extends Component
                         ->first();
                 }
 
+                // Ambil pilihan akun user dari tabel pencocokan per baris
+                $selectedUserId = $this->rowUserMapping[$rowIndex] ?? '';
+                if ($selectedUserId !== '' && ! in_array((int) $selectedUserId, $assignedUserIdsInBatch, true)) {
+                    $validUser = User::where('id', (int) $selectedUserId)
+                        ->whereHas('userRoles', function ($query) use ($sekolahId) {
+                            $query->where('sekolah_id', $sekolahId)
+                                ->whereHas('role', fn($r) => $r->whereIn('nama_role', ['siswa', 'murid']));
+                        })
+                        ->exists();
+
+                    $alreadyUsedInDb = Siswa::where('user_id', (int) $selectedUserId)
+                        ->when($existingSiswa, fn($q) => $q->where('id', '!=', $existingSiswa->id))
+                        ->exists();
+
+                    if ($validUser && ! $alreadyUsedInDb) {
+                        $payload['user_id'] = (int) $selectedUserId;
+                        $assignedUserIdsInBatch[] = (int) $selectedUserId;
+                    }
+                }
+
                 if ($existingSiswa) {
                     if ($this->duplicateMode === 'skip') {
                         $skipped++;
@@ -503,7 +528,6 @@ class SiswaManager extends Component
                     }
 
                     if ($this->duplicateMode === 'update') {
-                        // Hanya timpa field yang memang dipilih di dropdown mapping
                         $updateData = array_filter($payload, fn($val) => $val !== null);
                         $existingSiswa->update($updateData);
                         $updated++;
@@ -1058,6 +1082,83 @@ class SiswaManager extends Component
         $this->kewarganegaraan = 'Indonesia';
         $this->status = 'aktif';
         $this->resetValidation();
+    }
+
+    public function updatedColumnMapping(): void
+    {
+        $this->autoMatchRowUsers();
+    }
+
+    public function autoMatchRowUsers(): void
+    {
+        $this->rowUserMapping = [];
+        $sekolahId = $this->getSekolahId();
+
+        if (! $sekolahId || empty($this->excelRows)) {
+            return;
+        }
+
+        $unassignedUsers = User::query()
+            ->whereHas('userRoles', function ($query) use ($sekolahId) {
+                $query->where('sekolah_id', $sekolahId)
+                    ->whereHas('role', fn($r) => $r->whereIn('nama_role', ['siswa', 'murid']));
+            })
+            ->whereDoesntHave('siswa')
+            ->get(['id', 'name', 'email']);
+
+        if ($unassignedUsers->isEmpty()) {
+            return;
+        }
+
+        $emailCol = $this->columnMapping['user_email'] ?? '';
+        $nisnCol = $this->columnMapping['nisn'] ?? '';
+        $namaCol = $this->columnMapping['nama_lengkap'] ?? '';
+
+        $usedUserIds = [];
+
+        foreach ($this->excelRows as $rowIndex => $row) {
+            $matchedUser = null;
+
+            // 1. Prioritas utama: cocokkan berdasarkan kolom Email Akun User
+            if ($emailCol !== '' && ! empty($row[(int) $emailCol])) {
+                $excelEmail = Str::lower(trim((string) $row[(int) $emailCol]));
+                $matchedUser = $unassignedUsers->first(
+                    fn($u) => ! in_array($u->id, $usedUserIds, true)
+                        && Str::lower(trim($u->email)) === $excelEmail
+                );
+            }
+
+            // 2. Prioritas kedua: cocokkan NISN di bagian depan email (misal: 0081234567@siswa.sch.id)
+            if (! $matchedUser && $nisnCol !== '' && ! empty($row[(int) $nisnCol])) {
+                $excelNisn = trim((string) $row[(int) $nisnCol]);
+                if ($excelNisn !== '' && $excelNisn !== '-') {
+                    $matchedUser = $unassignedUsers->first(
+                        fn($u) => ! in_array($u->id, $usedUserIds, true)
+                            && Str::startsWith(Str::lower($u->email), Str::lower($excelNisn) . '@')
+                    );
+                }
+            }
+
+            // 3. Prioritas ketiga: cocokkan Nama Lengkap yang persis sama (hanya jika kandidatnya tunggal)
+            if (! $matchedUser && $namaCol !== '' && ! empty($row[(int) $namaCol])) {
+                $excelNama = Str::lower(preg_replace('/\s+/', ' ', trim((string) $row[(int) $namaCol])));
+                $candidates = $unassignedUsers->filter(
+                    fn($u) => ! in_array($u->id, $usedUserIds, true)
+                        && Str::lower(preg_replace('/\s+/', ' ', trim($u->name))) === $excelNama
+                );
+
+                if ($candidates->count() === 1) {
+                    $matchedUser = $candidates->first();
+                }
+            }
+
+            if ($matchedUser) {
+                $this->rowUserMapping[$rowIndex] = (string) $matchedUser->id;
+                $usedUserIds[] = $matchedUser->id;
+            } else {
+                $this->rowUserMapping[$rowIndex] = '';
+            }
+        }
     }
 
     public function render()

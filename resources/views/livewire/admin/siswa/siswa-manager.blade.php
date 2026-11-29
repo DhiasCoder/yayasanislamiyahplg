@@ -1540,6 +1540,70 @@ $jumlahTerpilih = count($selected ?? []);
                                 </div>
                             </div>
                             @endforeach
+                            {{-- Langkah 3: Pencocokan Akun User Per Baris --}}
+                            @php
+                            $namaColIdx = $columnMapping['nama_lengkap'] ?? '';
+                            $nisColIdx = $columnMapping['nis'] ?? '';
+                            $nisnColIdx = $columnMapping['nisn'] ?? '';
+                            $jumlahCocok = collect($rowUserMapping)->filter(fn ($v) => $v !== '' && $v !== null)->count();
+                            @endphp
+
+                            <div class="overflow-hidden rounded-2xl border border-brand-200">
+                                <div class="flex flex-col gap-2 border-b border-brand-200 bg-brand-50/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                                    <div>
+                                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-brand-800">
+                                            3. Pencocokan Akun User Login Per Siswa ({{ $jumlahCocok }} / {{ count($excelRows) }} Terhubung)
+                                        </h4>
+                                        <p class="text-[11px] text-slate-600">
+                                            Sistem otomatis mencocokkan berdasarkan email, NISN, atau nama. Anda tetap bisa memilih atau mengubah akun per baris di bawah ini.
+                                        </p>
+                                    </div>
+
+                                    <button type="button" wire:click="autoMatchRowUsers"
+                                        class="shrink-0 self-start rounded-xl border border-brand-200 bg-white px-3 py-1.5 text-xs font-bold text-brand-700 transition hover:bg-brand-100 sm:self-auto">
+                                        <i class="fa-solid fa-rotate mr-1"></i> Cocokkan Ulang
+                                    </button>
+                                </div>
+
+                                <div class="max-h-72 overflow-y-auto">
+                                    <table class="w-full text-left text-xs">
+                                        <thead class="sticky top-0 bg-slate-100 text-[11px] font-bold uppercase text-slate-600">
+                                            <tr>
+                                                <th class="w-12 px-4 py-2.5">No</th>
+                                                <th class="px-4 py-2.5">Data Siswa (Excel)</th>
+                                                <th class="px-4 py-2.5">NIS / NISN</th>
+                                                <th class="px-4 py-2.5">Akun User Login Terhubung</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-slate-100 bg-white">
+                                            @foreach ($excelRows as $rowIndex => $row)
+                                            @php
+                                            $previewNama = $namaColIdx !== '' ? ($row[(int) $namaColIdx] ?? '-') : '(Pilih kolom Nama Lengkap)';
+                                            $previewNis = $nisColIdx !== '' ? ($row[(int) $nisColIdx] ?? '-') : '-';
+                                            $previewNisn = $nisnColIdx !== '' ? ($row[(int) $nisnColIdx] ?? '-') : '-';
+                                            $selectedUid = $rowUserMapping[$rowIndex] ?? '';
+                                            @endphp
+                                            <tr class="{{ $selectedUid !== '' ? 'bg-emerald-50/30' : '' }}">
+                                                <td class="px-4 py-2 font-mono text-slate-400">{{ $rowIndex + 1 }}</td>
+                                                <td class="px-4 py-2 font-bold text-slate-800">{{ $previewNama }}</td>
+                                                <td class="px-4 py-2 font-mono text-slate-500">{{ $previewNis }} / {{ $previewNisn }}</td>
+                                                <td class="px-4 py-2">
+                                                    <select wire:model="rowUserMapping.{{ $rowIndex }}"
+                                                        class="w-full rounded-lg border {{ $selectedUid !== '' ? 'border-emerald-300 bg-emerald-50/50 font-semibold text-emerald-900' : 'border-slate-200 bg-white text-slate-500' }} px-2.5 py-1.5 text-xs outline-none focus:border-brand-400">
+                                                        <option value="">-- Belum dihubungkan ke akun --</option>
+                                                        @foreach ($availableUsers as $userOption)
+                                                        <option value="{{ $userOption->id }}">
+                                                            {{ $userOption->name }} ({{ $userOption->email }})
+                                                        </option>
+                                                        @endforeach
+                                                    </select>
+                                                </td>
+                                            </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     @else
