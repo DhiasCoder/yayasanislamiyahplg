@@ -11,7 +11,8 @@
         "laravel/reverb": "^1.6",
         "laravel/sanctum": "^3.2",
         "laravel/tinker": "^2.8",
-        "livewire/livewire": "^3.6"
+        "livewire/livewire": "^3.6",
+        "maatwebsite/excel": "*"
     },
     "require-dev": {
         "fakerphp/faker": "^1.9.1",

@@ -25,11 +25,26 @@ $jumlahTerpilih = count($selected ?? []);
                 </span>
             </div>
 
-            <button type="button" wire:click="create"
-                class="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-2xl bg-white px-5 py-3 text-sm font-bold text-brand-700 shadow-md transition hover:bg-brand-50 active:scale-[0.99] sm:self-auto">
-                <i class="fa-solid fa-plus text-xs"></i>
-                Tambah Siswa
-            </button>
+            <div class="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+                <button type="button" wire:click="openImportModal"
+                    class="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl border border-white/30 bg-white/15 px-4 py-3 text-sm font-bold text-white backdrop-blur transition hover:bg-white/25 active:scale-[0.99]">
+                    <i class="fa-solid fa-file-import text-xs"></i>
+                    Import Excel
+                </button>
+
+                <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" wire:target="exportExcel"
+                    class="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl border border-white/30 bg-white/15 px-4 py-3 text-sm font-bold text-white backdrop-blur transition hover:bg-white/25 active:scale-[0.99] disabled:opacity-60">
+                    <i wire:loading.remove wire:target="exportExcel" class="fa-solid fa-file-excel text-xs"></i>
+                    <i wire:loading wire:target="exportExcel" class="fa-solid fa-circle-notch fa-spin text-xs"></i>
+                    Export Excel
+                </button>
+
+                <button type="button" wire:click="create"
+                    class="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-bold text-brand-700 shadow-md transition hover:bg-brand-50 active:scale-[0.99]">
+                    <i class="fa-solid fa-plus text-xs"></i>
+                    Tambah Siswa
+                </button>
+            </div>
         </div>
     </section>
 
@@ -1377,5 +1392,193 @@ $jumlahTerpilih = count($selected ?? []);
         </div>
     </div>
     @endif
+    {{-- ================= MODAL IMPORT EXCEL (MAPPING KOLOM) ================= --}}
+    @if ($showImportModal)
+    <div class="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-4"
+        wire:key="siswa-import-modal"
+        x-data="{ show: false }" x-init="$nextTick(() => show = true)"
+        x-on:keydown.escape.window="$wire.closeImportModal()"
+        role="dialog" aria-modal="true">
 
+        <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm transition-opacity duration-200"
+            :class="show ? 'opacity-100' : 'opacity-0'"
+            wire:click="closeImportModal"></div>
+
+        <div class="relative z-10 flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl transition duration-200 sm:rounded-3xl"
+            :class="show ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0'"
+            wire:click.stop>
+
+            <form wire:submit="importExcel" class="flex min-h-0 flex-1 flex-col overflow-hidden">
+                {{-- Header Modal --}}
+                <div class="flex shrink-0 items-center justify-between gap-3 bg-gradient-to-br from-brand-500 to-brand-600 px-6 py-5 text-white">
+                    <div class="flex min-w-0 items-center gap-3.5">
+                        <span class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white text-lg font-extrabold text-brand-700 shadow-md">
+                            <i class="fa-solid fa-file-import"></i>
+                        </span>
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-semibold uppercase tracking-wider text-brand-100">
+                                Unggah & Petakan Kolom
+                            </p>
+                            <h2 class="truncate text-lg font-extrabold sm:text-xl">
+                                Import Data Siswa dari Excel
+                            </h2>
+                        </div>
+                    </div>
+
+                    <button type="button" wire:click="closeImportModal" aria-label="Tutup"
+                        class="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-white/80 transition hover:bg-white/15 hover:text-white">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                {{-- Body Modal --}}
+                <div class="space-y-6 overflow-y-auto p-6">
+                    {{-- Langkah 1: Pilih File & Pengaturan Dasar --}}
+                    <div class="rounded-2xl border border-brand-200 bg-brand-50/40 p-4 sm:p-5">
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-12">
+                            <div class="sm:col-span-6">
+                                <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-brand-700">
+                                    1. Pilih File Excel (.xlsx, .xls, .csv) <span class="text-red-500">*</span>
+                                </label>
+                                <input type="file" wire:model="importFile" accept=".xlsx,.xls,.csv"
+                                    class="block w-full rounded-xl border border-brand-200 bg-white px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-100 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-brand-700 hover:file:bg-brand-200">
+                                <div wire:loading wire:target="importFile, headerRow" class="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-brand-600">
+                                    <i class="fa-solid fa-circle-notch fa-spin"></i>
+                                    Membaca struktur kolom Excel...
+                                </div>
+                                @error('importFile')
+                                <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
+                                @enderror
+                            </div>
+
+                            <div class="sm:col-span-2">
+                                <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-brand-700">
+                                    Baris Header
+                                </label>
+                                <input type="number" min="1" max="30" wire:model.live="headerRow"
+                                    class="w-full rounded-xl border border-brand-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-200">
+                                <p class="mt-1 text-[10px] text-slate-500">Baris judul kolom</p>
+                            </div>
+
+                            <div class="sm:col-span-4">
+                                <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-brand-700">
+                                    Jika NISN / NIS Sudah Ada
+                                </label>
+                                <select wire:model="duplicateMode"
+                                    class="w-full rounded-xl border border-brand-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-200">
+                                    <option value="skip">Lewati (Jangan timpa)</option>
+                                    <option value="update">Perbarui data yang ada</option>
+                                    <option value="create">Tetap tambah sebagai baru</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- Langkah 2: Dropdown Mapping Per Field Siswa --}}
+                    @if (count($excelHeaders) > 0)
+                    <div class="space-y-4">
+                        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                                <h3 class="text-sm font-extrabold text-slate-800">
+                                    2. Pilih Kolom Excel untuk Setiap Data Siswa
+                                </h3>
+                                <p class="text-xs text-slate-500">
+                                    Terdeteksi <strong>{{ count($excelRows) }} baris data</strong> dan <strong>{{ count($excelHeaders) }} kolom</strong>. Pilih kolom Excel yang sesuai untuk masing-masing data siswa.
+                                </p>
+                            </div>
+
+                            <div class="flex items-center gap-2">
+                                <button type="button" wire:click="autoDetectMapping"
+                                    class="rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-700 transition hover:bg-brand-100">
+                                    <i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Deteksi Otomatis
+                                </button>
+                                <button type="button" wire:click="clearMapping"
+                                    class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50">
+                                    Reset Pilihan
+                                </button>
+                            </div>
+                        </div>
+
+                        @error('columnMapping.nama_lengkap')
+                        <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700">
+                            <i class="fa-solid fa-circle-exclamation mr-1"></i> {{ $message }}
+                        </div>
+                        @enderror
+
+                        <div class="space-y-5">
+                            @foreach ($importFieldGroups as $groupTitle => $fields)
+                            <div class="overflow-hidden rounded-2xl border border-slate-200">
+                                <div class="border-b border-slate-200 bg-slate-50 px-4 py-2.5">
+                                    <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                                        {{ $groupTitle }}
+                                    </h4>
+                                </div>
+
+                                <div class="divide-y divide-slate-100 bg-white">
+                                    @foreach ($fields as $dbField => $meta)
+                                    <div class="grid grid-cols-1 items-center gap-2 px-4 py-2.5 sm:grid-cols-12 sm:gap-4">
+                                        <label class="text-xs font-semibold text-slate-700 sm:col-span-5">
+                                            {{ $meta['label'] }}
+                                            @if ($meta['required'])
+                                            <span class="text-red-500">*</span>
+                                            @endif
+                                        </label>
+
+                                        <div class="sm:col-span-7">
+                                            <select wire:model="columnMapping.{{ $dbField }}"
+                                                class="w-full rounded-xl border {{ ($columnMapping[$dbField] ?? '') !== '' ? 'border-emerald-300 bg-emerald-50/40 font-semibold text-slate-800' : 'border-slate-200 bg-white text-slate-500' }} px-3 py-2 text-xs outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200">
+                                                <option value="">-- Abaikan / Tidak diimpor --</option>
+                                                @foreach ($excelHeaders as $header)
+                                                <option value="{{ $header['index'] }}">
+                                                    {{ $header['label'] }}
+                                                </option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                    </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                            @endforeach
+                        </div>
+                    </div>
+                    @else
+                    <div class="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-10 text-center">
+                        <span class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-brand-100 text-lg text-brand-600">
+                            <i class="fa-solid fa-table-columns"></i>
+                        </span>
+                        <p class="mt-3 text-sm font-bold text-slate-700">Belum ada file Excel dipilih</p>
+                        <p class="mt-1 text-xs text-slate-500">
+                            Unggah file Excel terlebih dahulu untuk memunculkan dropdown pilihan kolom per data siswa.
+                        </p>
+                    </div>
+                    @endif
+                </div>
+
+                {{-- Footer Modal --}}
+                <div class="flex shrink-0 flex-col-reverse gap-2 border-t border-brand-100 bg-white px-6 py-4 sm:flex-row sm:justify-end">
+                    <button type="button" wire:click="closeImportModal"
+                        class="rounded-xl border border-brand-200 px-5 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-brand-50">
+                        Batal
+                    </button>
+
+                    <button type="submit"
+                        @disabled(count($excelRows)===0)
+                        wire:loading.attr="disabled"
+                        wire:target="importExcel, importFile"
+                        class="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-brand-500/20 transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50">
+                        <span wire:loading.remove wire:target="importExcel" class="inline-flex items-center gap-2">
+                            <i class="fa-solid fa-file-import text-xs"></i>
+                            Import {{ count($excelRows) > 0 ? count($excelRows) . ' Data Siswa' : 'Data' }}
+                        </span>
+                        <span wire:loading wire:target="importExcel" class="inline-flex items-center gap-2">
+                            <i class="fa-solid fa-circle-notch fa-spin text-xs"></i>
+                            Mengimpor data...
+                        </span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    @endif
 </div>

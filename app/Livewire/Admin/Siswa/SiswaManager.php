@@ -2,19 +2,28 @@
 
 namespace App\Livewire\Admin\Siswa;
 
+use App\Exports\SiswaExport;
+use App\Models\Sekolah;
 use App\Models\Siswa;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
+use Maatwebsite\Excel\Concerns\ToArray;
+use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 class SiswaManager extends Component
 {
     use WithPagination;
+    use WithFileUploads;
 
     public $search = '';
     public $showModal = false;
@@ -24,6 +33,15 @@ class SiswaManager extends Component
     public $isEdit = false;
     public $siswaId = null;
     public $detailId = null;
+
+    // Import Excel State
+    public $showImportModal = false;
+    public $importFile = null;
+    public $headerRow = 1;
+    public $duplicateMode = 'skip'; // skip | update | create
+    public $excelHeaders = [];
+    public $excelRows = [];
+    public $columnMapping = [];
 
     // Akun User Terhubung
     public $user_id = '';
@@ -122,6 +140,422 @@ class SiswaManager extends Component
             ->where('sekolah_id', $sekolahId);
     }
 
+    /**
+     * Daftar field tujuan di database siswa yang bisa di-mapping dari Excel.
+     */
+    public function getImportFieldGroups(): array
+    {
+        return [
+            'Identitas Utama' => [
+                'nama_lengkap' => ['label' => 'Nama Lengkap', 'required' => true, 'aliases' => ['nama lengkap', 'nama siswa', 'nama peserta didik', 'nama']],
+                'nis' => ['label' => 'NIS', 'required' => false, 'aliases' => ['nis', 'no induk', 'nomor induk siswa']],
+                'nisn' => ['label' => 'NISN', 'required' => false, 'aliases' => ['nisn']],
+                'nik' => ['label' => 'NIK', 'required' => false, 'aliases' => ['nik', 'no ktp', 'nomor induk kependudukan']],
+                'jenis_kelamin' => ['label' => 'Jenis Kelamin (L/P)', 'required' => false, 'aliases' => ['jenis kelamin', 'jk', 'kelamin', 'gender']],
+                'tempat_lahir' => ['label' => 'Tempat Lahir', 'required' => false, 'aliases' => ['tempat lahir', 'tmp lahir']],
+                'tanggal_lahir' => ['label' => 'Tanggal Lahir', 'required' => false, 'aliases' => ['tanggal lahir', 'tgl lahir']],
+                'agama' => ['label' => 'Agama', 'required' => false, 'aliases' => ['agama']],
+                'kewarganegaraan' => ['label' => 'Kewarganegaraan', 'required' => false, 'aliases' => ['kewarganegaraan', 'warga negara']],
+                'anak_ke' => ['label' => 'Anak Ke-', 'required' => false, 'aliases' => ['anak ke', 'anak ke-']],
+                'status_orang_tua' => ['label' => 'Status Orang Tua', 'required' => false, 'aliases' => ['status orang tua', 'status ortu']],
+                'bakat_hobi' => ['label' => 'Bakat & Hobi', 'required' => false, 'aliases' => ['bakat', 'hobi', 'bakat hobi', 'bakat & hobi']],
+            ],
+            'Alamat & Kontak' => [
+                'alamat' => ['label' => 'Alamat Lengkap', 'required' => false, 'aliases' => ['alamat', 'alamat lengkap', 'alamat siswa']],
+                'status_tempat_tinggal' => ['label' => 'Status Tempat Tinggal', 'required' => false, 'aliases' => ['status tempat tinggal', 'tempat tinggal', 'jenis tinggal']],
+                'jarak_rumah' => ['label' => 'Jarak Rumah ke Sekolah', 'required' => false, 'aliases' => ['jarak rumah', 'jarak']],
+                'no_telepon' => ['label' => 'No. Telepon Rumah', 'required' => false, 'aliases' => ['no telepon', 'telepon', 'telp']],
+                'no_hp' => ['label' => 'No. HP Siswa', 'required' => false, 'aliases' => ['no hp', 'hp', 'nomor hp', 'no wa', 'whatsapp']],
+                'email' => ['label' => 'Email Siswa', 'required' => false, 'aliases' => ['email', 'surel', 'e-mail']],
+            ],
+            'Kesehatan & Riwayat Sekolah' => [
+                'tinggi_badan' => ['label' => 'Tinggi Badan (cm)', 'required' => false, 'aliases' => ['tinggi badan', 'tinggi', 'tb']],
+                'berat_badan' => ['label' => 'Berat Badan (kg)', 'required' => false, 'aliases' => ['berat badan', 'berat', 'bb']],
+                'golongan_darah' => ['label' => 'Golongan Darah', 'required' => false, 'aliases' => ['golongan darah', 'gol darah']],
+                'asal_sekolah' => ['label' => 'Asal Sekolah', 'required' => false, 'aliases' => ['asal sekolah', 'sekolah asal', 'sekolah sebelumnya']],
+                'nomor_ijazah' => ['label' => 'Nomor Ijazah', 'required' => false, 'aliases' => ['nomor ijazah', 'no ijazah']],
+                'tanggal_ijazah' => ['label' => 'Tanggal Ijazah', 'required' => false, 'aliases' => ['tanggal ijazah', 'tgl ijazah']],
+                'jumlah_skhun' => ['label' => 'Jumlah Nilai SKHUN', 'required' => false, 'aliases' => ['jumlah skhun', 'nilai skhun', 'skhun']],
+                'tahun_masuk' => ['label' => 'Tahun Masuk', 'required' => false, 'aliases' => ['tahun masuk', 'angkatan']],
+                'status' => ['label' => 'Status Siswa (aktif/lulus/pindah/keluar)', 'required' => false, 'aliases' => ['status', 'status siswa']],
+            ],
+            'Data Ayah' => [
+                'nama_ayah' => ['label' => 'Nama Ayah', 'required' => false, 'aliases' => ['nama ayah', 'ayah']],
+                'tempat_lahir_ayah' => ['label' => 'Tempat Lahir Ayah', 'required' => false, 'aliases' => ['tempat lahir ayah']],
+                'tanggal_lahir_ayah' => ['label' => 'Tanggal Lahir Ayah', 'required' => false, 'aliases' => ['tanggal lahir ayah', 'tgl lahir ayah']],
+                'pendidikan_ayah' => ['label' => 'Pendidikan Ayah', 'required' => false, 'aliases' => ['pendidikan ayah']],
+                'pekerjaan_ayah' => ['label' => 'Pekerjaan Ayah', 'required' => false, 'aliases' => ['pekerjaan ayah']],
+                'penghasilan_ayah' => ['label' => 'Penghasilan Ayah', 'required' => false, 'aliases' => ['penghasilan ayah']],
+            ],
+            'Data Ibu' => [
+                'nama_ibu' => ['label' => 'Nama Ibu', 'required' => false, 'aliases' => ['nama ibu', 'ibu']],
+                'tempat_lahir_ibu' => ['label' => 'Tempat Lahir Ibu', 'required' => false, 'aliases' => ['tempat lahir ibu']],
+                'tanggal_lahir_ibu' => ['label' => 'Tanggal Lahir Ibu', 'required' => false, 'aliases' => ['tanggal lahir ibu', 'tgl lahir ibu']],
+                'pendidikan_ibu' => ['label' => 'Pendidikan Ibu', 'required' => false, 'aliases' => ['pendidikan ibu']],
+                'pekerjaan_ibu' => ['label' => 'Pekerjaan Ibu', 'required' => false, 'aliases' => ['pekerjaan ibu']],
+                'penghasilan_ibu' => ['label' => 'Penghasilan Ibu', 'required' => false, 'aliases' => ['penghasilan ibu']],
+            ],
+            'Data Wali & Kontak Keluarga' => [
+                'nama_wali' => ['label' => 'Nama Wali', 'required' => false, 'aliases' => ['nama wali', 'wali']],
+                'hubungan_wali' => ['label' => 'Hubungan Wali', 'required' => false, 'aliases' => ['hubungan wali']],
+                'pendidikan_wali' => ['label' => 'Pendidikan Wali', 'required' => false, 'aliases' => ['pendidikan wali']],
+                'pekerjaan_wali' => ['label' => 'Pekerjaan Wali', 'required' => false, 'aliases' => ['pekerjaan wali']],
+                'penghasilan_wali' => ['label' => 'Penghasilan Wali', 'required' => false, 'aliases' => ['penghasilan wali']],
+                'no_hp_orang_tua' => ['label' => 'No. HP Orang Tua / Wali', 'required' => false, 'aliases' => ['no hp orang tua', 'no hp ortu', 'hp orang tua', 'hp ortu']],
+                'kewarganegaraan_orang_tua' => ['label' => 'Kewarganegaraan Orang Tua', 'required' => false, 'aliases' => ['kewarganegaraan orang tua', 'kewarganegaraan ortu']],
+                'alamat_orang_tua_wali' => ['label' => 'Alamat Orang Tua / Wali', 'required' => false, 'aliases' => ['alamat orang tua', 'alamat ortu', 'alamat wali']],
+            ],
+        ];
+    }
+
+    // ==================== EXPORT EXCEL ====================
+
+    public function exportExcel()
+    {
+        $sekolahId = $this->getSekolahId();
+
+        if (! $sekolahId) {
+            session()->flash('error', 'Sekolah untuk akun Admin tidak ditemukan.');
+            return;
+        }
+
+        $sekolah = Sekolah::find($sekolahId);
+        $namaSekolah = $sekolah?->nama_sekolah ?? $sekolah?->nama ?? 'Sekolah';
+        $pengunduh = Auth::user()?->name ?? 'Admin';
+        $tanggalUnduh = Carbon::now()->translatedFormat('d F Y H:i');
+
+        $siswas = $this->siswaQuery()
+            ->with('user')
+            ->when(trim($this->search) !== '', function ($query) {
+                $search = trim($this->search);
+
+                $query->where(function ($q) use ($search) {
+                    $q->where('nama_lengkap', 'like', "%{$search}%")
+                        ->orWhere('nis', 'like', "%{$search}%")
+                        ->orWhere('nisn', 'like', "%{$search}%")
+                        ->orWhere('nik', 'like', "%{$search}%")
+                        ->orWhere('asal_sekolah', 'like', "%{$search}%");
+                });
+            })
+            ->orderBy('nama_lengkap')
+            ->get();
+
+        $fileName = 'Daftar_Peserta_Didik_' . Str::slug($namaSekolah, '_') . '_' . now()->format('Ymd_His') . '.xlsx';
+
+        return Excel::download(
+            new SiswaExport($siswas, $namaSekolah, $tanggalUnduh, $pengunduh),
+            $fileName
+        );
+    }
+
+    // ==================== IMPORT EXCEL ====================
+
+    public function openImportModal(): void
+    {
+        $this->resetImportState();
+        $this->showImportModal = true;
+    }
+
+    public function closeImportModal(): void
+    {
+        $this->showImportModal = false;
+        $this->resetImportState();
+    }
+
+    protected function resetImportState(): void
+    {
+        $this->reset([
+            'importFile',
+            'excelHeaders',
+            'excelRows',
+            'columnMapping',
+        ]);
+        $this->headerRow = 1;
+        $this->duplicateMode = 'skip';
+        $this->resetValidation();
+    }
+
+    public function updatedImportFile(): void
+    {
+        $this->validate([
+            'importFile' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:10240'],
+        ], [
+            'importFile.mimes' => 'Format file harus berupa Excel (.xlsx, .xls) atau CSV (.csv).',
+            'importFile.max' => 'Ukuran file maksimal 10 MB.',
+        ]);
+
+        $this->parseExcelFile();
+    }
+
+    public function updatedHeaderRow(): void
+    {
+        if ($this->importFile) {
+            $this->parseExcelFile();
+        }
+    }
+
+    protected function parseExcelFile(): void
+    {
+        if (! $this->importFile) {
+            return;
+        }
+
+        try {
+            $sheets = Excel::toArray(new class implements ToArray {
+                public function array(array $array): array
+                {
+                    return $array;
+                }
+            }, $this->importFile);
+
+            $sheetRows = $sheets[0] ?? [];
+            $headerIndex = max(0, ((int) $this->headerRow) - 1);
+
+            if (! isset($sheetRows[$headerIndex])) {
+                $this->excelHeaders = [];
+                $this->excelRows = [];
+                $this->addError('importFile', "Baris header ke-{$this->headerRow} tidak ditemukan dalam file Excel.");
+                return;
+            }
+
+            $rawHeaders = $sheetRows[$headerIndex];
+            $dataRows = array_slice($sheetRows, $headerIndex + 1);
+
+            // Filter baris kosong sepenuhnya
+            $filteredRows = array_values(array_filter($dataRows, function ($row) {
+                if (! is_array($row)) {
+                    return false;
+                }
+
+                foreach ($row as $cell) {
+                    if ($cell !== null && trim((string) $cell) !== '') {
+                        return true;
+                    }
+                }
+
+                return false;
+            }));
+
+            $headers = [];
+            $firstSampleRow = $filteredRows[0] ?? [];
+
+            foreach ($rawHeaders as $colIndex => $headerTitle) {
+                $colLetter = Coordinate::stringFromColumnIndex($colIndex + 1);
+                $cleanTitle = trim((string) ($headerTitle ?? ''));
+                $sampleValue = isset($firstSampleRow[$colIndex]) && trim((string) $firstSampleRow[$colIndex]) !== ''
+                    ? Str::limit(trim((string) $firstSampleRow[$colIndex]), 30)
+                    : null;
+
+                // Lewati kolom yang header dan contoh datanya sama-sama kosong
+                if ($cleanTitle === '' && $sampleValue === null) {
+                    continue;
+                }
+
+                $displayTitle = $cleanTitle !== '' ? $cleanTitle : "Kolom {$colLetter} (Tanpa Judul)";
+                $label = "Kolom {$colLetter}: {$displayTitle}" . ($sampleValue !== null ? " (Contoh: {$sampleValue})" : '');
+
+                $headers[] = [
+                    'index' => $colIndex,
+                    'letter' => $colLetter,
+                    'title' => $cleanTitle,
+                    'label' => $label,
+                ];
+            }
+
+            $this->excelHeaders = $headers;
+            $this->excelRows = $filteredRows;
+            $this->autoDetectMapping();
+        } catch (\Throwable $e) {
+            $this->excelHeaders = [];
+            $this->excelRows = [];
+            $this->addError('importFile', 'Gagal membaca file Excel: ' . $e->getMessage());
+        }
+    }
+
+    public function autoDetectMapping(): void
+    {
+        $mapping = [];
+
+        foreach ($this->getImportFieldGroups() as $fields) {
+            foreach ($fields as $dbField => $meta) {
+                $mapping[$dbField] = '';
+
+                foreach ($this->excelHeaders as $header) {
+                    $normalizedHeader = Str::lower(trim($header['title']));
+
+                    if ($normalizedHeader === '') {
+                        continue;
+                    }
+
+                    // Cocokkan persis dengan nama field atau alias
+                    if ($normalizedHeader === $dbField || in_array($normalizedHeader, $meta['aliases'], true)) {
+                        $mapping[$dbField] = (string) $header['index'];
+                        break;
+                    }
+                }
+            }
+        }
+
+        $this->columnMapping = $mapping;
+    }
+
+    public function clearMapping(): void
+    {
+        foreach ($this->getImportFieldGroups() as $fields) {
+            foreach (array_keys($fields) as $dbField) {
+                $this->columnMapping[$dbField] = '';
+            }
+        }
+    }
+
+    public function importExcel(): void
+    {
+        $sekolahId = $this->getSekolahId();
+
+        if (! $sekolahId) {
+            session()->flash('error', 'Sekolah untuk akun Admin tidak ditemukan.');
+            return;
+        }
+
+        if (empty($this->excelRows)) {
+            $this->addError('importFile', 'Silakan unggah file Excel yang berisi data siswa terlebih dahulu.');
+            return;
+        }
+
+        if (! isset($this->columnMapping['nama_lengkap']) || $this->columnMapping['nama_lengkap'] === '') {
+            $this->addError('columnMapping.nama_lengkap', 'Kolom Excel untuk "Nama Lengkap" wajib dipilih.');
+            return;
+        }
+
+        $imported = 0;
+        $updated = 0;
+        $skipped = 0;
+
+        $dateFields = ['tanggal_lahir', 'tanggal_ijazah', 'tanggal_lahir_ayah', 'tanggal_lahir_ibu'];
+        $numericFields = ['anak_ke', 'berat_badan', 'tinggi_badan', 'jumlah_skhun', 'penghasilan_ayah', 'penghasilan_ibu', 'penghasilan_wali', 'tahun_masuk'];
+
+        DB::transaction(function () use ($sekolahId, $dateFields, $numericFields, &$imported, &$updated, &$skipped) {
+            foreach ($this->excelRows as $row) {
+                $payload = [];
+
+                foreach ($this->columnMapping as $dbField => $colIndex) {
+                    if ($colIndex === '' || $colIndex === null) {
+                        continue;
+                    }
+
+                    $rawVal = $row[(int) $colIndex] ?? null;
+
+                    if ($rawVal === null || trim((string) $rawVal) === '' || trim((string) $rawVal) === '-') {
+                        $payload[$dbField] = null;
+                        continue;
+                    }
+
+                    if ($dbField === 'jenis_kelamin') {
+                        $jk = Str::upper(trim((string) $rawVal));
+                        $payload[$dbField] = match (true) {
+                            in_array($jk, ['L', 'LAKI-LAKI', 'LAKI LAKI', 'PRIA', 'MALE'], true) => 'L',
+                            in_array($jk, ['P', 'PEREMPUAN', 'WANITA', 'FEMALE'], true) => 'P',
+                            default => null,
+                        };
+                    } elseif ($dbField === 'status') {
+                        $st = Str::lower(trim((string) $rawVal));
+                        $payload[$dbField] = in_array($st, ['aktif', 'lulus', 'pindah', 'keluar'], true) ? $st : 'aktif';
+                    } elseif (in_array($dbField, $dateFields, true)) {
+                        $payload[$dbField] = $this->parseExcelDate($rawVal);
+                    } elseif (in_array($dbField, $numericFields, true)) {
+                        $cleanedNumber = preg_replace('/[^0-9.,]/', '', (string) $rawVal);
+                        $cleanedNumber = str_replace(',', '.', $cleanedNumber);
+                        $payload[$dbField] = is_numeric($cleanedNumber) ? $cleanedNumber : null;
+                    } else {
+                        $payload[$dbField] = trim((string) $rawVal);
+                    }
+                }
+
+                // Nama lengkap wajib ada di setiap baris
+                if (empty($payload['nama_lengkap'])) {
+                    $skipped++;
+                    continue;
+                }
+
+                $payload['sekolah_id'] = $sekolahId;
+                $payload['kewarganegaraan'] = $payload['kewarganegaraan'] ?? 'Indonesia';
+                $payload['status'] = $payload['status'] ?? 'aktif';
+
+                // Cek duplikat berdasarkan NISN atau NIS di sekolah aktif
+                $existingSiswa = null;
+                if (! empty($payload['nisn']) || ! empty($payload['nis'])) {
+                    $existingSiswa = Siswa::where('sekolah_id', $sekolahId)
+                        ->where(function ($q) use ($payload) {
+                            if (! empty($payload['nisn'])) {
+                                $q->orWhere('nisn', $payload['nisn']);
+                            }
+                            if (! empty($payload['nis'])) {
+                                $q->orWhere('nis', $payload['nis']);
+                            }
+                        })
+                        ->first();
+                }
+
+                if ($existingSiswa) {
+                    if ($this->duplicateMode === 'skip') {
+                        $skipped++;
+                        continue;
+                    }
+
+                    if ($this->duplicateMode === 'update') {
+                        // Hanya timpa field yang memang dipilih di dropdown mapping
+                        $updateData = array_filter($payload, fn($val) => $val !== null);
+                        $existingSiswa->update($updateData);
+                        $updated++;
+                        continue;
+                    }
+                }
+
+                Siswa::create($payload);
+                $imported++;
+            }
+        });
+
+        $summaryParts = [];
+        if ($imported > 0) {
+            $summaryParts[] = "{$imported} siswa baru ditambahkan";
+        }
+        if ($updated > 0) {
+            $summaryParts[] = "{$updated} data siswa diperbarui";
+        }
+        if ($skipped > 0) {
+            $summaryParts[] = "{$skipped} baris dilewati";
+        }
+
+        session()->flash(
+            'success',
+            'Import selesai: ' . (count($summaryParts) > 0 ? implode(', ', $summaryParts) . '.' : 'Tidak ada data yang diproses.')
+        );
+
+        $this->closeImportModal();
+        $this->resetPage();
+    }
+
+    protected function parseExcelDate($value): ?string
+    {
+        try {
+            if (is_numeric($value)) {
+                return Carbon::instance(ExcelDate::excelToDateTimeObject((float) $value))->format('Y-m-d');
+            }
+
+            $str = trim((string) $value);
+            if ($str === '') {
+                return null;
+            }
+
+            return Carbon::parse($str)->format('Y-m-d');
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    // ==================== CRUD & AKUN USER ====================
+
     public function updatedUserId($value): void
     {
         if (blank($value)) {
@@ -182,7 +616,6 @@ class SiswaManager extends Component
     protected function rules(): array
     {
         return [
-            // Akun User
             'user_id' => [
                 'nullable',
                 'integer',
@@ -208,7 +641,6 @@ class SiswaManager extends Component
                 },
             ],
 
-            // Identitas Utama
             'nama_lengkap' => ['required', 'string', 'max:255'],
             'nis' => ['nullable', 'string', 'max:255'],
             'nisn' => ['nullable', 'string', 'max:255'],
@@ -222,7 +654,6 @@ class SiswaManager extends Component
             'status_orang_tua' => ['nullable', 'string', 'max:255'],
             'bakat_hobi' => ['nullable', 'string', 'max:255'],
 
-            // Alamat & Kontak
             'alamat' => ['nullable', 'string'],
             'status_tempat_tinggal' => ['nullable', 'string', 'max:255'],
             'jarak_rumah' => ['nullable', 'string', 'max:255'],
@@ -230,18 +661,15 @@ class SiswaManager extends Component
             'no_hp' => ['nullable', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
 
-            // Kesehatan
             'berat_badan' => ['nullable', 'numeric', 'min:0', 'max:500'],
             'tinggi_badan' => ['nullable', 'numeric', 'min:0', 'max:300'],
             'golongan_darah' => ['nullable', Rule::in(['A', 'B', 'AB', 'O', '-'])],
 
-            // Riwayat Sekolah
             'asal_sekolah' => ['nullable', 'string', 'max:255'],
             'nomor_ijazah' => ['nullable', 'string', 'max:255'],
             'tanggal_ijazah' => ['nullable', 'date'],
             'jumlah_skhun' => ['nullable', 'numeric', 'min:0', 'max:1000'],
 
-            // Ayah
             'nama_ayah' => ['nullable', 'string', 'max:255'],
             'tempat_lahir_ayah' => ['nullable', 'string', 'max:255'],
             'tanggal_lahir_ayah' => ['nullable', 'date', 'before_or_equal:today'],
@@ -249,7 +677,6 @@ class SiswaManager extends Component
             'pekerjaan_ayah' => ['nullable', 'string', 'max:255'],
             'penghasilan_ayah' => ['nullable', 'numeric', 'min:0'],
 
-            // Ibu
             'nama_ibu' => ['nullable', 'string', 'max:255'],
             'tempat_lahir_ibu' => ['nullable', 'string', 'max:255'],
             'tanggal_lahir_ibu' => ['nullable', 'date', 'before_or_equal:today'],
@@ -257,7 +684,6 @@ class SiswaManager extends Component
             'pekerjaan_ibu' => ['nullable', 'string', 'max:255'],
             'penghasilan_ibu' => ['nullable', 'numeric', 'min:0'],
 
-            // Wali & Keluarga
             'nama_wali' => ['nullable', 'string', 'max:255'],
             'hubungan_wali' => ['nullable', 'string', 'max:255'],
             'pendidikan_wali' => ['nullable', 'string', 'max:255'],
@@ -267,7 +693,6 @@ class SiswaManager extends Component
             'kewarganegaraan_orang_tua' => ['nullable', 'string', 'max:255'],
             'no_hp_orang_tua' => ['nullable', 'string', 'max:255'],
 
-            // Akademik
             'tahun_masuk' => [
                 'nullable',
                 'integer',
@@ -680,6 +1105,7 @@ class SiswaManager extends Component
             'siswas' => $siswas,
             'availableUsers' => $availableUsers,
             'detailSiswa' => $detailSiswa,
+            'importFieldGroups' => $this->getImportFieldGroups(),
         ])->layout('admin.layouts.app')
             ->title('Manajemen Siswa');
     }
