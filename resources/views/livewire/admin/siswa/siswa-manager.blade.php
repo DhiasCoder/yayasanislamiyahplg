@@ -626,7 +626,7 @@ $jumlahTerpilih = count($selected ?? []);
                                 <div>
                                     <dt class="text-slate-400">Penghasilan</dt>
                                     <dd class="font-semibold text-slate-700">
-                                        {{ filled($detailSiswa->penghasilan_ayah) ? 'Rp ' . number_format((float) $detailSiswa->penghasilan_ayah, 0, ',', '.') : '-' }}
+                                        {{ filled($detailSiswa->penghasilan_ayah) ? 'Rp ' . (is_numeric($detailSiswa->penghasilan_ayah) ? number_format((float) $detailSiswa->penghasilan_ayah, 0, ',', '.') : $detailSiswa->penghasilan_ayah) : '-' }}
                                     </dd>
                                 </div>
                             </dl>
@@ -655,7 +655,7 @@ $jumlahTerpilih = count($selected ?? []);
                                 <div>
                                     <dt class="text-slate-400">Penghasilan</dt>
                                     <dd class="font-semibold text-slate-700">
-                                        {{ filled($detailSiswa->penghasilan_ibu) ? 'Rp ' . number_format((float) $detailSiswa->penghasilan_ibu, 0, ',', '.') : '-' }}
+                                        {{ filled($detailSiswa->penghasilan_ibu) ? 'Rp ' . (is_numeric($detailSiswa->penghasilan_ibu) ? number_format((float) $detailSiswa->penghasilan_ibu, 0, ',', '.') : $detailSiswa->penghasilan_ibu) : '-' }}
                                     </dd>
                                 </div>
                             </dl>
@@ -680,7 +680,7 @@ $jumlahTerpilih = count($selected ?? []);
                                 <div>
                                     <dt class="text-slate-400">Penghasilan</dt>
                                     <dd class="font-semibold text-slate-700">
-                                        {{ filled($detailSiswa->penghasilan_wali) ? 'Rp ' . number_format((float) $detailSiswa->penghasilan_wali, 0, ',', '.') : '-' }}
+                                        {{ filled($detailSiswa->penghasilan_wali) ? 'Rp ' . (is_numeric($detailSiswa->penghasilan_wali) ? number_format((float) $detailSiswa->penghasilan_wali, 0, ',', '.') : $detailSiswa->penghasilan_wali) : '-' }}
                                     </dd>
                                 </div>
                                 <div>
@@ -1111,7 +1111,7 @@ $jumlahTerpilih = count($selected ?? []);
 
                                 <div>
                                     <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-brand-700">Penghasilan Ayah (Rp)</label>
-                                    <input type="number" wire:model="penghasilan_ayah" min="0" placeholder="3000000"
+                                    <input type="text" wire:model="penghasilan_ayah" min="0" placeholder="3000000"
                                         class="w-full rounded-xl border border-brand-200 bg-white px-3.5 py-2.5 text-sm text-slate-700 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200">
                                 </div>
                             </div>
@@ -1159,7 +1159,7 @@ $jumlahTerpilih = count($selected ?? []);
 
                                 <div>
                                     <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-brand-700">Penghasilan Ibu (Rp)</label>
-                                    <input type="number" wire:model="penghasilan_ibu" min="0" placeholder="0"
+                                    <input type="text" wire:model="penghasilan_ibu" min="0" placeholder="0"
                                         class="w-full rounded-xl border border-brand-200 bg-white px-3.5 py-2.5 text-sm text-slate-700 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200">
                                 </div>
                             </div>
@@ -1203,7 +1203,7 @@ $jumlahTerpilih = count($selected ?? []);
 
                                 <div class="sm:col-span-2">
                                     <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-brand-700">Penghasilan Wali (Rp)</label>
-                                    <input type="number" wire:model="penghasilan_wali" min="0" placeholder="0"
+                                    <input type="text" wire:model="penghasilan_wali" min="0" placeholder="0"
                                         class="w-full rounded-xl border border-brand-200 bg-white px-3.5 py-2.5 text-sm text-slate-700 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-200">
                                 </div>
                             </div>

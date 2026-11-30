@@ -436,7 +436,7 @@ class SiswaManager extends Component
         $skipped = 0;
 
         $dateFields = ['tanggal_lahir', 'tanggal_ijazah', 'tanggal_lahir_ayah', 'tanggal_lahir_ibu'];
-        $numericFields = ['anak_ke', 'berat_badan', 'tinggi_badan', 'jumlah_skhun', 'penghasilan_ayah', 'penghasilan_ibu', 'penghasilan_wali', 'tahun_masuk'];
+        $numericFields = ['anak_ke', 'berat_badan', 'tinggi_badan', 'jumlah_skhun', 'tahun_masuk'];
 
         DB::transaction(function () use ($sekolahId, $dateFields, $numericFields, &$imported, &$updated, &$skipped) {
             $assignedUserIdsInBatch = [];
@@ -699,20 +699,20 @@ class SiswaManager extends Component
             'tanggal_lahir_ayah' => ['nullable', 'date', 'before_or_equal:today'],
             'pendidikan_ayah' => ['nullable', 'string', 'max:255'],
             'pekerjaan_ayah' => ['nullable', 'string', 'max:255'],
-            'penghasilan_ayah' => ['nullable', 'numeric', 'min:0'],
+            'penghasilan_ayah' => ['nullable', 'string', 'max:100'],
 
             'nama_ibu' => ['nullable', 'string', 'max:255'],
             'tempat_lahir_ibu' => ['nullable', 'string', 'max:255'],
             'tanggal_lahir_ibu' => ['nullable', 'date', 'before_or_equal:today'],
             'pendidikan_ibu' => ['nullable', 'string', 'max:255'],
             'pekerjaan_ibu' => ['nullable', 'string', 'max:255'],
-            'penghasilan_ibu' => ['nullable', 'numeric', 'min:0'],
+            'penghasilan_ibu' => ['nullable', 'string', 'max:100'],
 
             'nama_wali' => ['nullable', 'string', 'max:255'],
             'hubungan_wali' => ['nullable', 'string', 'max:255'],
             'pendidikan_wali' => ['nullable', 'string', 'max:255'],
             'pekerjaan_wali' => ['nullable', 'string', 'max:255'],
-            'penghasilan_wali' => ['nullable', 'numeric', 'min:0'],
+            'penghasilan_wali' => ['nullable', 'string', 'max:100'],
             'alamat_orang_tua_wali' => ['nullable', 'string'],
             'kewarganegaraan_orang_tua' => ['nullable', 'string', 'max:255'],
             'no_hp_orang_tua' => ['nullable', 'string', 'max:255'],

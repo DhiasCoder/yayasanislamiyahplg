@@ -76,9 +76,6 @@ class Siswa extends Model
             'berat_badan' => 'decimal:2',
             'tinggi_badan' => 'decimal:2',
             'jumlah_skhun' => 'decimal:2',
-            'penghasilan_ayah' => 'decimal:2',
-            'penghasilan_ibu' => 'decimal:2',
-            'penghasilan_wali' => 'decimal:2',
         ];
     }
 
