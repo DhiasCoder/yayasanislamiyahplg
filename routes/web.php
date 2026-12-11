@@ -69,9 +69,11 @@ use App\Livewire\Ppdb\DokumenForm;
 use App\Livewire\Ppdb\PembayaranForm;
 use App\Livewire\Ppdb\StatusPendaftaran;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+use App\Http\Controllers\LandingController;
+use App\Livewire\Landing\SekolahShow;
+
+Route::get('/', [LandingController::class, 'index'])->name('home');
+Route::get('/sekolah/{slug}', SekolahShow::class)->name('sekolah.show');
 
 // ===================== AUTH =====================
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
