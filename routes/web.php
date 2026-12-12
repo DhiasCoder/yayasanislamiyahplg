@@ -10,6 +10,7 @@ use App\Livewire\Superadmin\Sekolah\SekolahManager;
 use App\Livewire\Superadmin\Pengguna\PenggunaManager;
 use App\Livewire\Superadmin\Role\RoleManager;
 use App\Livewire\Superadmin\TahunAjaran\TahunAjaranManager;
+use App\Livewire\Superadmin\YayasanManager;
 
 // Route Admin
 use App\Livewire\Admin\DashboardComponent;
@@ -88,6 +89,7 @@ Route::prefix('superadmin')->middleware(['auth', 'role:super_admin'])->group(fun
     Route::get('/pengguna', PenggunaManager::class)->name('superadmin.pengguna');
     Route::get('/role', RoleManager::class)->name('superadmin.role');
     Route::get('/tahun-ajaran', TahunAjaranManager::class)->name('superadmin.tahun-ajaran');
+    Route::get('/yayasan', YayasanManager::class)->name('superadmin.yayasan');
 });
 
 // ===================== ADMIN =====================

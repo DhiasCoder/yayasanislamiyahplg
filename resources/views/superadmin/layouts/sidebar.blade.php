@@ -32,9 +32,10 @@ $sections = [
 
 'Master Data' => [
 [
-'label' => 'Data Sekolah',
+'label' => 'Data Yayasan',
 'icon' => 'fa-school',
 'items' => [
+['label' => 'Yayasan', 'icon' => 'fa-building-columns', 'route' => 'superadmin.yayasan', 'pattern' => 'superadmin/yayasan*'],
 ['label' => 'Sekolah', 'icon' => 'fa-building-columns', 'route' => 'superadmin.sekolah', 'pattern' => 'superadmin/sekolah*'],
 ['label' => 'Tahun Ajaran', 'icon' => 'fa-calendar-days', 'route' => 'superadmin.tahun-ajaran', 'pattern' => 'superadmin/tahun-ajaran*'],
 ],

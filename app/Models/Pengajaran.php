@@ -55,4 +55,14 @@ class Pengajaran extends Model
     {
         return $this->hasMany(Materi::class, 'pengajaran_id');
     }
+
+    public function nilais(): HasMany
+    {
+        return $this->hasMany(Nilai::class, 'pengajaran_id');
+    }
+
+    public function absensis(): HasMany
+    {
+        return $this->hasMany(Absensi::class, 'pengajaran_id');
+    }
 }

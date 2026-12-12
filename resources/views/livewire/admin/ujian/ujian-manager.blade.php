@@ -465,11 +465,11 @@
                             </td>
 
                             <td class="whitespace-nowrap px-5 py-4 text-xs font-medium text-slate-500">
-                                {{ $result->tanggal_mulai?->translatedFormat('d M Y, H:i') ?? '-' }}
+                                {{ $result->tanggal_mulai ? \Carbon\Carbon::parse($result->tanggal_mulai)->translatedFormat('d M Y, H:i') : '-' }}
                             </td>
 
                             <td class="whitespace-nowrap px-5 py-4 text-xs font-medium text-slate-500">
-                                {{ $result->tanggal_selesai?->translatedFormat('d M Y, H:i') ?? '-' }}
+                                {{ $result->tanggal_selesai ? \Carbon\Carbon::parse($result->tanggal_selesai)->translatedFormat('d M Y, H:i') : '-' }}
                             </td>
 
                             <td class="whitespace-nowrap px-5 py-4 text-center">

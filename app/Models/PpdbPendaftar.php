@@ -93,8 +93,14 @@ class PpdbPendaftar extends Model
     {
         return $this->hasMany(PpdbPembayaran::class, 'pendaftar_id');
     }
+
     public function siswa(): HasOne
     {
         return $this->hasOne(Siswa::class, 'ppdb_pendaftar_id');
+    }
+
+    public function period(): BelongsTo
+    {
+        return $this->belongsTo(PpdbPeriods::class, 'ppdb_period_id');
     }
 }
